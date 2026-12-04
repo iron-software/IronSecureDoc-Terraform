@@ -24,15 +24,15 @@ resource "azurerm_container_group" "container" {
     }
 
     environment_variables = {
-      "PDF_MAX_SIZE_MB"             = var.pdf_max_size_mb
-      "REQUEST_TIMEOUT_SECONDS"     = var.request_timeout_seconds
-      "ALLOWED_ORIGINS"             = var.allowed_origins
-      "ENVIRONMENT"                 = var.api_environment
-      "HTTP_PORTS"                  = var.port
+      "PDF_MAX_SIZE_MB"         = var.pdf_max_size_mb
+      "REQUEST_TIMEOUT_SECONDS" = var.request_timeout_seconds
+      "ALLOWED_ORIGINS"         = var.allowed_origins
+      "ENVIRONMENT"             = var.api_environment
+      "HTTP_PORTS"              = var.port
     }
 
     secure_environment_variables = {
-      "IronSecureDoc_LicenseKey"    = var.license_key
+      "IronSecureDoc_LicenseKey" = var.license_key
     }
   }
 }
