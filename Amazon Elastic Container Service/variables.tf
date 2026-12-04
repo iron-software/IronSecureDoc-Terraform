@@ -10,7 +10,7 @@ variable "load_balancer_name" {
 
 variable "target_group_name" {
   description = "Name of the target group"
-  default     = "target-group-dev"  
+  default     = "target-group-dev"
 }
 
 variable "cluster_name" {
@@ -20,7 +20,7 @@ variable "cluster_name" {
 
 variable "task_family" {
   description = "Name of the ECS task family"
-  default     = "app-first-task"  
+  default     = "app-first-task"
 }
 
 variable "image" {
@@ -35,17 +35,17 @@ variable "container_port" {
 
 variable "container_cpu" {
   description = "CPU units for the container (in MiB, 1024 CPU units = 1 vCPU core). Recommended to set at least 256 CPU units"
-  default     = 512  
+  default     = 512
 }
 
 variable "container_memory" {
   description = "Memory for the container (in MiB). Recommended to set at least 512MB"
-  default     = 1024  
+  default     = 1024
 }
 
 variable "container_pdf_max_size_mb" {
   description = "Maximum size of PDF file in MB"
-  default     = 30  
+  default     = 30
 }
 
 variable "container_request_timeout_seconds" {
@@ -60,7 +60,7 @@ variable "container_allowed_origins" {
 
 variable "container_environment" {
   description = "Environment for the container. Including Development, Staging, and Production."
-  default     = "Production"  
+  default     = "Production"
 }
 
 variable "license_key" {
@@ -70,10 +70,10 @@ variable "license_key" {
 
 variable "service_name" {
   description = "Name of the ECS service"
-  default     = "app-service"  
+  default     = "app-service"
 }
 
 variable "service_desired_count" {
   description = "Number of containers to run in the service"
-  default     = 1  
+  default     = 1
 }

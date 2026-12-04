@@ -83,7 +83,7 @@ variable "allowed_origins" {
 variable "api_environment" {
   type        = string
   description = "The environment for the API."
-  default     = "Production"  
+  default     = "Production"
 }
 
 variable "license_key" {

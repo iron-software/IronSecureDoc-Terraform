@@ -1,0 +1,49 @@
+name: Terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+
+  ecs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Amazon Elastic Container Service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - run: terraform test
+
+  aci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Azure Container Instance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.9"
+          terraform_wrapper: false
+      - run: terraform init -backend=false
+      - run: terraform validate

@@ -1,6 +1,6 @@
 # main.tf
 provider "aws" {
-  region     = var.aws_region
+  region = var.aws_region
 }
 
 resource "aws_iam_role" "ecsTaskExecutionRole" {
@@ -144,9 +144,9 @@ resource "aws_ecs_service" "app_service" {
 
 resource "aws_security_group" "service_security_group" {
   ingress {
-    from_port = 0
-    to_port   = 0
-    protocol  = "-1"
+    from_port       = 0
+    to_port         = 0
+    protocol        = "-1"
     security_groups = [aws_security_group.load_balancer_security_group.id]
   }
 
