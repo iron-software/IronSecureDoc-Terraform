@@ -53,6 +53,7 @@ First, review and modify the Terraform variables defined in your `variables.tf` 
 - `container_cpu`: The amount of CPU units to allocate for each container. For example, `256` for 0.25 vCPU.
 - `container_memory`: The amount of memory (in MiB) to allocate for each container. For example, `512` for 512MiB.
 - `container_allowed_origins`: A list of origins allowed to access the resources, for CORS configuration. For example, `["https://example.com"]`.
+- `certificate_arn`: Optional ACM certificate ARN that turns on HTTPS (see [HTTPS](#https)). Default is empty (HTTP only, unencrypted).
 - `service_desired_count`: The desired number of instances of your application to run. For example, `3` for high availability.
 
 Above is recommended to change but not required.
@@ -108,6 +109,22 @@ A NAT gateway costs roughly **$32 per month per gateway** (about $0.045 per hour
 
 Earlier versions deployed into the default VPC with public IPs. Applying this version replaces the networking, load balancer and service, so plan a maintenance window. Pin tag `v1.0.0` if you need the old behaviour.
 
+## HTTPS
+
+> **Warning:** by default (`certificate_arn` empty) the load balancer serves plain HTTP on port 80. Uploaded PDFs, license-protected API calls and any passwords you send are transmitted in clear text. Enable HTTPS for anything other than a throwaway test, and/or restrict access with `alb_ingress_cidrs`. When HTTP is in use, Terraform prints a `transport_warning` output as a reminder.
+
+To enable HTTPS, set one variable:
+
+```hcl
+certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+```
+
+- The certificate must be an AWS Certificate Manager (ACM) certificate already issued (status `Issued`) in the **same region** as the deployment. The template does not create certificates or DNS records; point your own DNS name at the `app_url` load balancer host.
+- An HTTPS listener on port 443 forwards to the service using the `ELBSecurityPolicy-TLS13-1-2-2021-06` policy (TLS 1.3 with TLS 1.2 fallback).
+- The port 80 listener becomes a permanent (HTTP 301) redirect to HTTPS.
+- The load balancer security group also opens port 443 to `alb_ingress_cidrs`.
+- `app_url` then starts with `https://`. Note that the certificate matches your own domain name, not the load balancer's default DNS name, so use your domain when calling the API.
+
 ## Running Terraform Commands
 
 ## Initialize Terraform
@@ -145,13 +162,13 @@ terraform apply main.tfplan
 2. **Validate the Deployment**: Use `curl` or Postman to send a request to your application to ensure it's responding correctly. The example below uses `curl` to ping your application's health check endpoint, which should return `pong` if the application is running correctly.
 
     ```bash
-    curl http://<app_url>/v1/document-services/ping
+    curl <app_url>/v1/document-services/ping
     ```
 
     or use FQDN
 
     ```bash
-    curl http://<app_url>/v1/document-services/ping
+    curl <app_url>/v1/document-services/ping
     ```
 
 ## Troubleshooting

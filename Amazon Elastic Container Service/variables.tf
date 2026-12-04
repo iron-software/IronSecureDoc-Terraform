@@ -126,7 +126,13 @@ variable "one_nat_gateway_per_az" {
 }
 
 variable "alb_ingress_cidrs" {
-  description = "CIDR ranges allowed to reach the load balancer on port 80. Defaults to the whole internet; restrict it to keep the API internal or allow-listed"
+  description = "CIDR ranges allowed to reach the load balancer on port 80 (and 443 when certificate_arn is set). Defaults to the whole internet; restrict it to keep the API internal or allow-listed"
   type        = list(string)
   default     = ["0.0.0.0/0"]
+}
+
+variable "certificate_arn" {
+  description = "ARN of an ACM certificate (issued in the same region) to enable HTTPS on the load balancer. Leave empty for HTTP only, which sends traffic unencrypted"
+  type        = string
+  default     = ""
 }
