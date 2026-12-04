@@ -154,6 +154,11 @@ resource "aws_ecs_cluster" "my_cluster" {
   name = var.cluster_name
 }
 
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/${var.cluster_name}/${var.task_family}"
+  retention_in_days = var.log_retention_days
+}
+
 resource "aws_ecs_task_definition" "app_task" {
   family = var.task_family
   container_definitions = jsonencode([
@@ -179,6 +184,14 @@ resource "aws_ecs_task_definition" "app_task" {
       secrets = [
         { name = "IronSecureDoc_LicenseKey", valueFrom = local.license_secret_arn }
       ]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.app.name
+          awslogs-region        = var.aws_region
+          awslogs-stream-prefix = var.task_family
+        }
+      }
     }
   ])
   requires_compatibilities = ["FARGATE"]

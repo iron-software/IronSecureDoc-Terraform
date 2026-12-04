@@ -84,6 +84,11 @@ variable "license_key_secret_arn" {
     condition     = (var.license_key != "") != (var.license_key_secret_arn != "")
     error_message = "Set exactly one of license_key and license_key_secret_arn (not both, not neither)."
   }
+
+  validation {
+    condition     = var.license_key_secret_arn == "" || can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+-[A-Za-z0-9]{6}$", var.license_key_secret_arn))
+    error_message = "license_key_secret_arn must be the full secret ARN, including the 6-character suffix Secrets Manager adds (for example arn:aws:secretsmanager:us-east-1:123456789012:secret:ironsecuredoc-license-AbCdEf). The task execution role is granted access to exactly this ARN."
+  }
 }
 
 variable "license_key_kms_key_arn" {
@@ -103,13 +108,13 @@ variable "service_desired_count" {
 }
 
 variable "vpc_cidr" {
-  description = "CIDR block of the dedicated VPC created by this template. Choose a range that does not overlap with networks you peer or connect to via VPN. Subnets are carved out of it as /24 blocks"
+  description = "CIDR block of the dedicated VPC created by this template. Choose a range that does not overlap with networks you peer or connect to via VPN. Each subnet takes 8 more prefix bits than the VPC (/24 subnets for the default /16). Allowed range: /16 to /19"
   type        = string
   default     = "10.0.0.0/16"
 
   validation {
-    condition     = can(cidrhost(var.vpc_cidr, 0)) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 24, false)
-    error_message = "vpc_cidr must be a valid IPv4 CIDR block with a prefix length between /16 and /24 (for example 10.0.0.0/16), because /24 subnets are carved out of it."
+    condition     = can(cidrhost(var.vpc_cidr, 0)) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 19, false)
+    error_message = "vpc_cidr must be a valid IPv4 CIDR block with a prefix length between /16 and /19 (for example 10.0.0.0/16). Subnets are 8 bits smaller than the VPC, and a load balancer subnet must be at least /27."
   }
 }
 
@@ -140,4 +145,10 @@ variable "certificate_arn" {
   description = "ARN of an ACM certificate (issued in the same region) to enable HTTPS on the load balancer. Leave empty for HTTP only, which sends traffic unencrypted"
   type        = string
   default     = ""
+}
+
+variable "log_retention_days" {
+  description = "Number of days to keep the container logs in CloudWatch Logs"
+  type        = number
+  default     = 30
 }

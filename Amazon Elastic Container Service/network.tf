@@ -1,5 +1,12 @@
 data "aws_availability_zones" "available" {
   state = "available"
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.names) >= var.az_count
+      error_message = "az_count is larger than the number of available availability zones in this region. Lower az_count."
+    }
+  }
 }
 
 locals {
@@ -7,7 +14,7 @@ locals {
   # One NAT gateway by default, or one per availability zone.
   nat_count = var.one_nat_gateway_per_az ? var.az_count : 1
 
-  # Subnets are /24 blocks (8 extra bits on top of vpc_cidr). Public subnets use
+  # Subnets take 8 extra prefix bits on top of vpc_cidr (/24 for a /16 VPC). Public subnets use
   # indexes 0.., private subnets start at 100 so the two ranges never collide.
   subnet_newbits        = 8
   private_subnet_offset = 100

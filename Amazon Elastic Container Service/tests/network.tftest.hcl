@@ -251,3 +251,44 @@ run "target_group_health_check_uses_ping_endpoint" {
     error_message = "The health check must expect HTTP 200."
   }
 }
+
+# A /20 VPC would give /28 subnets, smaller than the /27 a load balancer needs.
+run "vpc_cidr_whose_subnets_are_too_small_for_a_load_balancer_is_rejected" {
+  command = plan
+
+  variables {
+    vpc_cidr = "10.0.0.0/20"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "smallest_allowed_vpc_cidr_gives_load_balancer_sized_subnets" {
+  command = plan
+
+  variables {
+    vpc_cidr = "10.0.0.0/19"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in concat(aws_subnet.public, aws_subnet.private) : endswith(s.cidr_block, "/27")
+    ])
+    error_message = "A /19 VPC should produce /27 subnets."
+  }
+}
+
+run "az_count_larger_than_available_zones_is_rejected" {
+  command = plan
+
+  override_data {
+    target = data.aws_availability_zones.available
+    values = { names = ["zone-a", "zone-b"] }
+  }
+
+  variables {
+    az_count = 3
+  }
+
+  expect_failures = [data.aws_availability_zones.available]
+}

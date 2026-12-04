@@ -160,3 +160,25 @@ run "execution_role_name_is_derived_from_cluster_name" {
     error_message = "The execution role name must derive from cluster_name."
   }
 }
+
+run "license_key_secret_arn_must_be_a_full_secret_arn" {
+  command = plan
+
+  variables {
+    license_key            = ""
+    license_key_secret_arn = "my-license-secret"
+  }
+
+  expect_failures = [var.license_key_secret_arn]
+}
+
+run "license_key_secret_arn_without_random_suffix_is_rejected" {
+  command = plan
+
+  variables {
+    license_key            = ""
+    license_key_secret_arn = "arn:aws:secretsmanager:us-east-1:111111111111:secret:supplied"
+  }
+
+  expect_failures = [var.license_key_secret_arn]
+}

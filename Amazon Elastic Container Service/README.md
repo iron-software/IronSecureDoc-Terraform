@@ -62,7 +62,7 @@ Above is recommended to change but not required.
 
 The license key is delivered to the container through AWS Secrets Manager (an ECS `secrets` entry), so it never appears in the task definition. Set **exactly one** of the following; Terraform refuses to plan if both or neither are set.
 
-**Option A (recommended): use an existing secret.** Create a Secrets Manager secret whose value is the license key as a plain string, then pass its full ARN, including the random 6 character suffix Secrets Manager appends (as in the example below). The task execution role is granted access to that exact ARN only, so a partial ARN or the secret name will not work. The key never passes through Terraform and is not stored in Terraform state.
+**Option A (recommended): use an existing secret.** Create a Secrets Manager secret whose value is the license key as a plain string, then pass its full ARN, including the random 6 character suffix Secrets Manager appends (as in the example below). The task execution role is granted access to that exact ARN only, so the template rejects a partial ARN or a bare secret name at plan time. The key never passes through Terraform and is not stored in Terraform state.
 
 ```hcl
 license_key_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:ironsecuredoc-license-AbCdEf"
@@ -96,8 +96,9 @@ The template creates its own dedicated VPC and does not use or modify your defau
 
 | Variable | Default | Description |
 |---|---|---|
-| `vpc_cidr` | `10.0.0.0/16` | CIDR block of the VPC. Pick a range that does not overlap your peered or VPN networks. |
-| `az_count` | `2` | Number of availability zones. Must be at least 2 (a load balancer needs two zones). Zones are looked up from the region, not hard-coded. |
+| `vpc_cidr` | `10.0.0.0/16` | CIDR block of the VPC, from /16 to /19. Pick a range that does not overlap your peered or VPN networks. Each subnet is 8 bits smaller than the VPC: /24 for a /16, down to /27 for a /19, the smallest a load balancer accepts. |
+| `az_count` | `2` | Number of availability zones. Must be at least 2 (a load balancer needs two zones) and no more than the region has available. Zones are looked up from the region, not hard-coded. |
+| `log_retention_days` | `30` | Days to keep container logs in the CloudWatch Logs group `/ecs/<cluster_name>/<task_family>`. |
 | `one_nat_gateway_per_az` | `false` | `false` creates a single NAT gateway; `true` creates one per availability zone for resilience. |
 | `alb_ingress_cidrs` | `["0.0.0.0/0"]` | CIDR ranges allowed to reach the load balancer on port 80. |
 
@@ -107,7 +108,15 @@ A NAT gateway costs roughly **$32 per month per gateway** (about $0.045 per hour
 
 ### Upgrading from the default-VPC version
 
-Earlier versions deployed into the default VPC with public IPs. Applying this version replaces the networking, load balancer and service, so plan a maintenance window. Pin tag `v1.0.0` if you need the old behaviour.
+Earlier versions deployed into the default VPC with public IPs. Do not apply this version on top of an existing `v1.0.0` stack. The load balancer would have to move to subnets in a different VPC while its security group and target group are replaced, and the apply is likely to fail partway through.
+
+Upgrade instead with a clean redeploy during a maintenance window:
+
+1. With your `v1.0.0` checkout, run `terraform destroy`.
+2. Check out this version, set the new license input (`license_key_secret_arn` is recommended), and run `terraform apply` with an empty state.
+3. Update clients to the new `app_url`. The load balancer's DNS name changes.
+
+To keep the old behaviour, pin tag `v1.0.0`.
 
 ## HTTPS
 
