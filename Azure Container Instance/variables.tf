@@ -32,6 +32,11 @@ variable "image_tag" {
   type        = string
   description = "The tag of the image to deploy, such as latest or a version number. Appended to image unless image already carries a tag or digest."
   default     = "latest"
+
+  validation {
+    condition     = length(trimspace(var.image_tag)) > 0
+    error_message = "image_tag must not be empty."
+  }
 }
 
 variable "port" {

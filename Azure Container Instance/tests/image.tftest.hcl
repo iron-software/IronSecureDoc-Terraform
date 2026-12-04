@@ -65,3 +65,13 @@ run "digest_in_image_is_kept" {
     error_message = "A digest in image must be used as given."
   }
 }
+
+run "empty_image_tag_is_rejected" {
+  command = plan
+
+  variables {
+    image_tag = " "
+  }
+
+  expect_failures = [var.image_tag]
+}
