@@ -57,15 +57,31 @@ First, review and modify the Terraform variables defined in your `variables.tf` 
 
 Above is recommended to change but not required.
 
-### Step 2: Create `secret.tfvars` for Sensitive Information
+### Step 2: Provide the license key
 
-For sensitive information such as AWS access keys, it's recommended to use a separate `secret.tfvars` file.
+The license key is delivered to the container through AWS Secrets Manager (an ECS `secrets` entry), so it never appears in the task definition. Set **exactly one** of the following; Terraform refuses to plan if both or neither are set.
 
-Create a file named `secret.tfvars` in the same directory as your Terraform configuration files and add your sensitive variables there:
+**Option A (recommended): use an existing secret.** Create a Secrets Manager secret whose value is the license key as a plain string, then pass its ARN. The key never passes through Terraform and is not stored in Terraform state.
 
 ```hcl
-license_key           = "YOUR_LICENSE_KEY"
+license_key_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:ironsecuredoc-license-AbCdEf"
 ```
+
+If the secret is encrypted with a customer-managed KMS key, also set `license_key_kms_key_arn` so the task execution role may decrypt it (it is granted `kms:Decrypt` on that key only):
+
+```hcl
+license_key_kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
+```
+
+**Option B (shortcut): pass the key to Terraform.** Put it in a separate `secret.tfvars` file and the template creates the secret for you.
+
+```hcl
+license_key = "YOUR_LICENSE_KEY"
+```
+
+> **Warning:** with `license_key`, the key is stored in plain text in the Terraform state (as the secret version's value). Protect your state accordingly, and use `license_key_secret_arn` for production.
+
+The task execution role is named `<cluster_name>-task-exec` and is allowed to read only the license key secret (plus the standard ECS execution permissions).
 
 ## Network layout
 

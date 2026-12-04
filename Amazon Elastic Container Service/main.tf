@@ -4,7 +4,7 @@ provider "aws" {
 }
 
 resource "aws_iam_role" "ecsTaskExecutionRole" {
-  name               = "ecsTaskExecutionRole"
+  name               = "${var.cluster_name}-task-exec"
   assume_role_policy = data.aws_iam_policy_document.assume_role_policy.json
 }
 
@@ -22,6 +22,44 @@ data "aws_iam_policy_document" "assume_role_policy" {
 resource "aws_iam_role_policy_attachment" "ecsTaskExecutionRole_policy" {
   role       = aws_iam_role.ecsTaskExecutionRole.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+locals {
+  create_license_secret = var.license_key != ""
+  license_secret_arn    = local.create_license_secret ? aws_secretsmanager_secret.license[0].arn : var.license_key_secret_arn
+}
+
+resource "aws_secretsmanager_secret" "license" {
+  count                   = local.create_license_secret ? 1 : 0
+  name_prefix             = "${var.cluster_name}-license-key-"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "license" {
+  count         = local.create_license_secret ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.license[0].id
+  secret_string = var.license_key
+}
+
+# Lets the task execution role read the license key secret, and nothing else.
+resource "aws_iam_role_policy" "license_secret_access" {
+  name = "license-key-access"
+  role = aws_iam_role.ecsTaskExecutionRole.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [{
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = local.license_secret_arn
+      }],
+      var.license_key_kms_key_arn == "" ? [] : [{
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = var.license_key_kms_key_arn
+      }]
+    )
+  })
 }
 
 data "aws_availability_zones" "available" {
@@ -188,32 +226,32 @@ resource "aws_ecs_cluster" "my_cluster" {
 }
 
 resource "aws_ecs_task_definition" "app_task" {
-  family                   = var.task_family
-  container_definitions    = <<DEFINITION
-  [
+  family = var.task_family
+  container_definitions = jsonencode([
     {
-      "name": "${var.task_family}",
-      "image": "${var.image}",
-      "essential": true,
-      "memory": ${var.container_memory},
-      "cpu": ${var.container_cpu},
-      "portMappings": [
+      name      = var.task_family
+      image     = var.image
+      essential = true
+      memory    = var.container_memory
+      cpu       = var.container_cpu
+      portMappings = [
         {
-          "containerPort": ${var.container_port},
-          "hostPort": ${var.container_port}
+          containerPort = var.container_port
+          hostPort      = var.container_port
         }
-      ],
-      "environment": [
-        { "name": "PDF_MAX_SIZE_MB", "value": "${var.container_pdf_max_size_mb}" },
-        { "name": "REQUEST_TIMEOUT_SECONDS", "value": "${var.container_request_timeout_seconds}" },
-        { "name": "ALLOWED_ORIGINS", "value": "${var.container_allowed_origins}" },
-        { "name": "ENVIRONMENT", "value": "${var.container_environment}" },
-        { "name": "HTTP_PORTS", "value": "${var.container_port}" },
-        { "name": "IronSecureDoc_LicenseKey", "value": "${var.license_key}" }
+      ]
+      environment = [
+        { name = "PDF_MAX_SIZE_MB", value = tostring(var.container_pdf_max_size_mb) },
+        { name = "REQUEST_TIMEOUT_SECONDS", value = tostring(var.container_request_timeout_seconds) },
+        { name = "ALLOWED_ORIGINS", value = var.container_allowed_origins },
+        { name = "ENVIRONMENT", value = var.container_environment },
+        { name = "HTTP_PORTS", value = tostring(var.container_port) }
+      ]
+      secrets = [
+        { name = "IronSecureDoc_LicenseKey", valueFrom = local.license_secret_arn }
       ]
     }
-  ]
-  DEFINITION
+  ])
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   memory                   = var.container_memory

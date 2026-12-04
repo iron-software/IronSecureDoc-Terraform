@@ -14,8 +14,13 @@ variable "target_group_name" {
 }
 
 variable "cluster_name" {
-  description = "Name of the ECS cluster"
+  description = "Name of the ECS cluster. Also prefixes the task execution role name, so it must be at most 54 characters"
   default     = "app-cluster"
+
+  validation {
+    condition     = length(var.cluster_name) <= 54
+    error_message = "cluster_name must be at most 54 characters: the task execution role is named \"<cluster_name>-task-exec\" and IAM role names are limited to 64."
+  }
 }
 
 variable "task_family" {
@@ -64,8 +69,27 @@ variable "container_environment" {
 }
 
 variable "license_key" {
-  description = "License key for the IronSecureDoc"
+  description = "License key for the IronSecureDoc. Optional shortcut: the template stores it in a Secrets Manager secret, which means the key is kept in Terraform state. Prefer license_key_secret_arn for production. Set exactly one of license_key and license_key_secret_arn"
+  type        = string
+  default     = ""
   sensitive   = true
+}
+
+variable "license_key_secret_arn" {
+  description = "ARN of an existing AWS Secrets Manager secret holding the license key as a plain string. Recommended: the key never passes through Terraform. Set exactly one of license_key and license_key_secret_arn"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = (var.license_key != "") != (var.license_key_secret_arn != "")
+    error_message = "Set exactly one of license_key and license_key_secret_arn (not both, not neither)."
+  }
+}
+
+variable "license_key_kms_key_arn" {
+  description = "ARN of the customer-managed KMS key that encrypts the license key secret. When set, the task execution role is also allowed to kms:Decrypt with that key. Leave empty when the secret uses the default aws/secretsmanager key"
+  type        = string
+  default     = ""
 }
 
 variable "service_name" {
