@@ -4,7 +4,7 @@ Use [Terraform](https://learn.microsoft.com/en-us/azure/terraform) to deploy Iro
 
 ## Prerequisites
 
-- [Install and configure Terraform](https://learn.microsoft.com/en-us/azure/developer/terraform/quickstart-configure)
+- [Install and configure Terraform](https://learn.microsoft.com/en-us/azure/developer/terraform/quickstart-configure) 1.7 or later
 - [Authenticate Terraform to Azure](https://learn.microsoft.com/en-us/azure/developer/terraform/authenticate-to-azure?tabs=bash)
 
 ## Modify all resource name
@@ -15,8 +15,33 @@ Use [Terraform](https://learn.microsoft.com/en-us/azure/terraform) to deploy Iro
 - `resource_group_location`: Location of the resource group. You can find the region from REGIONS.md use the second column to fill in this variable.
 - `container_group_name`:  Name of the container group.
 - `container_name`: Name of the container.
-- `image_tag`: The tag of the image to deploy can be `latest` or any number.
+- `image_tag`: The version of the image to deploy, for example `2026.5.1`. It is appended to `image`. Left unset, it deploys `2026.5.1`. If you give `image` with its own tag (`repo/name:tag`) or digest (`repo/name@sha256:...`), that is used as given, and setting `image_tag` as well is an error.
 - Other variables does not required to change.
+
+### API settings in `variables.tf`
+
+- `pdf_max_size_mb`: Maximum size of a PDF file in MB. Default is `30`.
+- `request_timeout_seconds`: Request timeout in seconds. Default is `5`.
+- `allowed_origins`: Comma-separated browser origins allowed to call the API (CORS), for example `"https://example.com,https://www.example.com"`. Default is `""`, which allows no browser origin and is right for server-to-server use. `"*"` or `"all"` lets any web page call the API from a visitor's browser.
+
+### Access control
+
+IronSecureDoc has no authentication of its own: anyone who can reach the container can call the API and use your license. Choose who can reach it with `ip_address_type`:
+
+- `"Public"` (default): the container gets a public IP address and the DNS name `<dns_name_label>.<region>.azurecontainer.io`. A public container group cannot be limited to source IP addresses, and the API is served over plain HTTP on `port`. Use it only for evaluation, or put your own authenticating, TLS-terminating proxy in front of it.
+- `"Private"`: the container is placed in `subnet_ids` and gets only a private IP address, reachable from that virtual network and networks peered with it. The subnet must be delegated to `Microsoft.ContainerInstance/containerGroups`. `dns_name_label` is not used.
+
+```hcl
+ip_address_type = "Private"
+subnet_ids      = ["/subscriptions/<subscription-id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>"]
+```
+
+### Upgrading from v2.0.0
+
+- The default image is now pinned to `2026.5.1` instead of `latest`, which is the same image today.
+- `allowed_origins` now defaults to `""`. If web pages call the API from the browser, set it to their origins.
+- Setting `image_tag` together with an `image` that already has a tag or digest is now an error instead of being ignored.
+- Terraform 1.7 or later is required.
 
 ### Create `secret.tfvars` to contains all sensitive data and fill below variables
 
@@ -51,7 +76,6 @@ variable "registry_password" {
   type        = string
   sensitive   = true
   description = "Password for the container registry. Required if the image is stored in a private registry."
-  default     = "latest"
 }
 ```
 
@@ -127,7 +151,7 @@ terraform apply main.tfplan
 - Create a execution plan for destroy resource
 
 ```Console
-terraform plan -destroy -var-files="secret.tfvars" -out main.tfplan
+terraform plan -destroy -var-file="secret.tfvars" -out main.tfplan
 ```
 
 - Apply a execution destroy plan

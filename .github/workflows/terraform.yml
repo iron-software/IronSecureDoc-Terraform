@@ -40,6 +40,10 @@ jobs:
 
   aci:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The oldest version the template supports (required_version) and the newest 1.x.
+        terraform: ["1.7.5", "~> 1.9"]
     defaults:
       run:
         working-directory: Azure Container Instance
@@ -47,7 +51,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
-          terraform_version: "~> 1.9"
+          terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
       - run: terraform init -backend=false
       - run: terraform validate
+      - run: terraform test
