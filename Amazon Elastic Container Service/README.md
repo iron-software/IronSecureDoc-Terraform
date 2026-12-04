@@ -62,7 +62,7 @@ Above is recommended to change but not required.
 
 The license key is delivered to the container through AWS Secrets Manager (an ECS `secrets` entry), so it never appears in the task definition. Set **exactly one** of the following; Terraform refuses to plan if both or neither are set.
 
-**Option A (recommended): use an existing secret.** Create a Secrets Manager secret whose value is the license key as a plain string, then pass its ARN. The key never passes through Terraform and is not stored in Terraform state.
+**Option A (recommended): use an existing secret.** Create a Secrets Manager secret whose value is the license key as a plain string, then pass its full ARN, including the random 6 character suffix Secrets Manager appends (as in the example below). The task execution role is granted access to that exact ARN only, so a partial ARN or the secret name will not work. The key never passes through Terraform and is not stored in Terraform state.
 
 ```hcl
 license_key_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:ironsecuredoc-license-AbCdEf"
@@ -126,6 +126,8 @@ certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-
 - `app_url` then starts with `https://`. Note that the certificate matches your own domain name, not the load balancer's default DNS name, so use your domain when calling the API.
 
 ## Running Terraform Commands
+
+This template requires Terraform 1.9 or newer.
 
 ## Initialize Terraform
 

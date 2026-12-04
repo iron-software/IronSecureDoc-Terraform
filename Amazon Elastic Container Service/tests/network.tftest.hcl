@@ -207,3 +207,47 @@ run "az_count_below_two_is_rejected" {
 
   expect_failures = [var.az_count]
 }
+
+run "vpc_cidr_too_small_for_subnets_is_rejected" {
+  command = plan
+
+  variables {
+    vpc_cidr = "10.0.0.0/28"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "vpc_cidr_too_large_is_rejected" {
+  command = plan
+
+  variables {
+    vpc_cidr = "10.0.0.0/8"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "vpc_cidr_not_a_cidr_is_rejected" {
+  command = plan
+
+  variables {
+    vpc_cidr = "not-a-cidr"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "target_group_health_check_uses_ping_endpoint" {
+  command = plan
+
+  assert {
+    condition     = one(aws_lb_target_group.target_group.health_check).path == "/v1/document-services/ping"
+    error_message = "The health check must probe the application's ping endpoint."
+  }
+
+  assert {
+    condition     = one(aws_lb_target_group.target_group.health_check).matcher == "200"
+    error_message = "The health check must expect HTTP 200."
+  }
+}

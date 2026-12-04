@@ -106,6 +106,11 @@ variable "vpc_cidr" {
   description = "CIDR block of the dedicated VPC created by this template. Choose a range that does not overlap with networks you peer or connect to via VPN. Subnets are carved out of it as /24 blocks"
   type        = string
   default     = "10.0.0.0/16"
+
+  validation {
+    condition     = can(cidrhost(var.vpc_cidr, 0)) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 24, false)
+    error_message = "vpc_cidr must be a valid IPv4 CIDR block with a prefix length between /16 and /24 (for example 10.0.0.0/16), because /24 subnets are carved out of it."
+  }
 }
 
 variable "az_count" {

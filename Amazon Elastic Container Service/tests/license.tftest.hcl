@@ -87,6 +87,11 @@ run "license_key_creates_secret_and_uses_its_arn" {
   }
 
   assert {
+    condition     = aws_secretsmanager_secret.license[0].recovery_window_in_days == 7
+    error_message = "The created secret should keep a 7 day recovery window."
+  }
+
+  assert {
     condition = [
       for s in jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets : s.valueFrom
       if s.name == "IronSecureDoc_LicenseKey"

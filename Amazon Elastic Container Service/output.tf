@@ -1,6 +1,6 @@
 output "app_url" {
   description = "URL of the service (https when certificate_arn is set, http otherwise)"
-  value       = "${local.https_enabled ? "https" : "http"}://${aws_alb.application_load_balancer.dns_name}"
+  value       = "${local.app_scheme}://${aws_alb.application_load_balancer.dns_name}"
 }
 
 output "transport_warning" {
