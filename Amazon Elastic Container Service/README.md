@@ -125,7 +125,7 @@ Earlier versions deployed into the default VPC with public IPs. Do not apply thi
 Upgrade instead with a clean redeploy during a maintenance window:
 
 1. With your `v1.0.0` checkout, run `terraform destroy`. **If you ever imported an existing `ecsTaskExecutionRole`** (as the `v1.0.0` README troubleshooting section suggested), first run `terraform state rm aws_iam_role.ecsTaskExecutionRole aws_iam_role_policy_attachment.ecsTaskExecutionRole_policy`, so the destroy does not delete that shared role and break other ECS workloads in the account.
-2. Check out this version, set the new license input (`license_key_secret_arn` is recommended) and `alb_ingress_cidrs`, and run `terraform apply` with an empty state.
+2. Check out this version, set the new license input (`license_key_secret_arn` is recommended) and `alb_ingress_cidrs`, and run `terraform apply` with an empty state. `alb_ingress_cidrs` has no default, so the apply stops until you set it. To keep the earlier public access, set `alb_ingress_cidrs = ["0.0.0.0/0"]` and `allow_public_ingress = true`, but read [Access control](#access-control) first.
 3. Update clients to the new `app_url`. The load balancer's DNS name changes.
 
 To keep the old behaviour, pin tag `v1.0.0`.
