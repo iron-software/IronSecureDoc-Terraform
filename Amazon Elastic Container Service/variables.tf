@@ -77,3 +77,32 @@ variable "service_desired_count" {
   description = "Number of containers to run in the service"
   default     = 1
 }
+
+variable "vpc_cidr" {
+  description = "CIDR block of the dedicated VPC created by this template. Choose a range that does not overlap with networks you peer or connect to via VPN. Subnets are carved out of it as /24 blocks"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "az_count" {
+  description = "Number of availability zones to spread subnets across. Must be at least 2 because an application load balancer needs two zones"
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.az_count >= 2
+    error_message = "az_count must be at least 2: an application load balancer requires subnets in two availability zones."
+  }
+}
+
+variable "one_nat_gateway_per_az" {
+  description = "When false (default) a single NAT gateway serves all private subnets (cheapest). When true, one NAT gateway is created per availability zone so losing a zone does not cut outbound traffic for tasks in the others"
+  type        = bool
+  default     = false
+}
+
+variable "alb_ingress_cidrs" {
+  description = "CIDR ranges allowed to reach the load balancer on port 80. Defaults to the whole internet; restrict it to keep the API internal or allow-listed"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}

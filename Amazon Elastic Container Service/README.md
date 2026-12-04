@@ -67,6 +67,31 @@ Create a file named `secret.tfvars` in the same directory as your Terraform conf
 license_key           = "YOUR_LICENSE_KEY"
 ```
 
+## Network layout
+
+The template creates its own dedicated VPC and does not use or modify your default VPC.
+
+- **VPC** with CIDR `vpc_cidr` (default `10.0.0.0/16`).
+- **Public subnets** (one per availability zone): hold the load balancer and the NAT gateway(s) only.
+- **Private subnets** (one per availability zone): hold the ECS tasks only. Tasks get no public IP (`assign_public_ip = false`) and cannot be reached from the internet directly.
+- **NAT gateway** for outbound traffic from the tasks (image pulls, CloudWatch Logs, licensing and analytics calls).
+- **Security groups**: the load balancer accepts port 80 from `alb_ingress_cidrs`; the service accepts only `container_port` (TCP) and only from the load balancer security group.
+
+| Variable | Default | Description |
+|---|---|---|
+| `vpc_cidr` | `10.0.0.0/16` | CIDR block of the VPC. Pick a range that does not overlap your peered or VPN networks. |
+| `az_count` | `2` | Number of availability zones. Must be at least 2 (a load balancer needs two zones). Zones are looked up from the region, not hard-coded. |
+| `one_nat_gateway_per_az` | `false` | `false` creates a single NAT gateway; `true` creates one per availability zone for resilience. |
+| `alb_ingress_cidrs` | `["0.0.0.0/0"]` | CIDR ranges allowed to reach the load balancer on port 80. |
+
+### NAT gateway cost
+
+A NAT gateway costs roughly **$32 per month per gateway** (about $0.045 per hour) plus approximately $0.045 per GB of data processed, using us-east-1 prices as a reference. Prices vary by region and change over time, so check the current AWS pricing for your region. With `one_nat_gateway_per_az = true` the hourly cost is multiplied by `az_count`.
+
+### Upgrading from the default-VPC version
+
+Earlier versions deployed into the default VPC with public IPs. Applying this version replaces the networking, load balancer and service, so plan a maintenance window. Pin tag `v1.0.0` if you need the old behaviour.
+
 ## Running Terraform Commands
 
 ## Initialize Terraform

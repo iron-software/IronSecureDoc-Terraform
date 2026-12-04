@@ -4,6 +4,12 @@ mock_provider "aws" {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
   }
+
+  mock_data "aws_availability_zones" {
+    defaults = {
+      names = ["zone-a", "zone-b", "zone-c", "zone-d"]
+    }
+  }
 }
 
 variables {

@@ -24,27 +24,130 @@ resource "aws_iam_role_policy_attachment" "ecsTaskExecutionRole_policy" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-resource "aws_default_vpc" "default_vpc" {
+data "aws_availability_zones" "available" {
+  state = "available"
 }
 
-resource "aws_default_subnet" "default_subnet_a" {
-  availability_zone = "ap-southeast-1a"
+locals {
+  azs = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  # One NAT gateway by default, or one per availability zone.
+  nat_count = var.one_nat_gateway_per_az ? var.az_count : 1
 }
 
-resource "aws_default_subnet" "default_subnet_b" {
-  availability_zone = "ap-southeast-1b"
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = {
+    Name = "${var.cluster_name}-vpc"
+  }
 }
 
-resource "aws_default_subnet" "default_subnet_c" {
-  availability_zone = "ap-southeast-1c"
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "${var.cluster_name}-igw"
+  }
+}
+
+# Public subnets: used by the load balancer (and NAT gateways) only.
+resource "aws_subnet" "public" {
+  count                   = var.az_count
+  vpc_id                  = aws_vpc.main.id
+  availability_zone       = local.azs[count.index]
+  cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "${var.cluster_name}-public-${count.index}"
+  }
+}
+
+# Private subnets: used by the ECS tasks only.
+resource "aws_subnet" "private" {
+  count                   = var.az_count
+  vpc_id                  = aws_vpc.main.id
+  availability_zone       = local.azs[count.index]
+  cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index + 100)
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "${var.cluster_name}-private-${count.index}"
+  }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
+  }
+
+  tags = {
+    Name = "${var.cluster_name}-public"
+  }
+}
+
+resource "aws_route_table_association" "public" {
+  count          = var.az_count
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_eip" "nat" {
+  count  = local.nat_count
+  domain = "vpc"
+
+  tags = {
+    Name = "${var.cluster_name}-nat-${count.index}"
+  }
+}
+
+resource "aws_nat_gateway" "nat" {
+  count         = local.nat_count
+  allocation_id = aws_eip.nat[count.index].id
+  subnet_id     = aws_subnet.public[count.index].id
+
+  tags = {
+    Name = "${var.cluster_name}-nat-${count.index}"
+  }
+
+  depends_on = [aws_internet_gateway.main]
+}
+
+# One private route table per AZ; each routes to its own NAT gateway, or to the
+# single shared one.
+resource "aws_route_table" "private" {
+  count  = var.az_count
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.nat[var.one_nat_gateway_per_az ? count.index : 0].id
+  }
+
+  tags = {
+    Name = "${var.cluster_name}-private-${count.index}"
+  }
+}
+
+resource "aws_route_table_association" "private" {
+  count          = var.az_count
+  subnet_id      = aws_subnet.private[count.index].id
+  route_table_id = aws_route_table.private[count.index].id
 }
 
 resource "aws_security_group" "load_balancer_security_group" {
+  vpc_id = aws_vpc.main.id
+
   ingress {
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.alb_ingress_cidrs
   }
 
   egress {
@@ -58,12 +161,8 @@ resource "aws_security_group" "load_balancer_security_group" {
 resource "aws_alb" "application_load_balancer" {
   name               = var.load_balancer_name
   load_balancer_type = "application"
-  subnets = [
-    aws_default_subnet.default_subnet_a.id,
-    aws_default_subnet.default_subnet_b.id,
-    aws_default_subnet.default_subnet_c.id
-  ]
-  security_groups = [aws_security_group.load_balancer_security_group.id]
+  subnets            = aws_subnet.public[*].id
+  security_groups    = [aws_security_group.load_balancer_security_group.id]
 }
 
 resource "aws_lb_target_group" "target_group" {
@@ -71,7 +170,7 @@ resource "aws_lb_target_group" "target_group" {
   port        = 80
   protocol    = "HTTP"
   target_type = "ip"
-  vpc_id      = aws_default_vpc.default_vpc.id
+  vpc_id      = aws_vpc.main.id
 }
 
 resource "aws_lb_listener" "listener" {
@@ -136,17 +235,19 @@ resource "aws_ecs_service" "app_service" {
   }
 
   network_configuration {
-    subnets          = [aws_default_subnet.default_subnet_a.id, aws_default_subnet.default_subnet_b.id, aws_default_subnet.default_subnet_c.id]
-    assign_public_ip = true
+    subnets          = aws_subnet.private[*].id
+    assign_public_ip = false
     security_groups  = [aws_security_group.service_security_group.id]
   }
 }
 
 resource "aws_security_group" "service_security_group" {
+  vpc_id = aws_vpc.main.id
+
   ingress {
-    from_port       = 0
-    to_port         = 0
-    protocol        = "-1"
+    from_port       = var.container_port
+    to_port         = var.container_port
+    protocol        = "tcp"
     security_groups = [aws_security_group.load_balancer_security_group.id]
   }
 
