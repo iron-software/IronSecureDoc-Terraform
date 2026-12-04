@@ -16,7 +16,7 @@ This repository is organized into directories corresponding to each cloud servic
 
 - **Amazon Elastic Container Service (Amazon ECS):** Deploy the IronSecureDoc container instances in Amazon ECS using Terraform. This includes setting up AWS IAM Deployer User Account, configuring Terraform variables and secrets, and running Terraform commands to initialize, plan, and apply the execution plan.
 
-- **Azure Container Instance:** Use Terraform to deploy the IronSecureDoc Docker container in Azure, making it available with a public IP address and FQDN. This includes modifying resource names, setting up Azure Container Registry credentials, and executing Terraform commands for deployment.
+- **Azure Container Instance:** Use Terraform to deploy the IronSecureDoc Docker container in Azure, either public, with a public IP address and FQDN, or private, in a subnet of your virtual network. This includes modifying resource names, setting up Azure Container Registry credentials, and executing Terraform commands for deployment.
 
 ## Prerequisites
 

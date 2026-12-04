@@ -24,24 +24,25 @@ variable "container_name" {
 
 variable "image" {
   type        = string
-  description = "Container image to deploy, without a tag: repoName/imagename for images stored in public Docker Hub, or a fully qualified URI for other registries. Images from private registries require additional registry credentials. An image that already carries a tag or digest is used as given and image_tag is ignored."
+  description = "Container image to deploy, without a tag: repoName/imagename for images stored in public Docker Hub, or a fully qualified URI for other registries. Images from private registries require additional registry credentials. An image that already carries a tag or digest is used as given; image_tag must then be left unset."
   default     = "ironsoftwareofficial/ironsecuredoc"
 }
 
 variable "image_tag" {
   type        = string
-  description = "The tag of the image to deploy, such as latest or a version number. Appended to image unless image already carries a tag or digest."
-  default     = "latest"
+  description = "The tag of the image to deploy, such as a version number. Appended to image. Unset (null), the default, deploys 2026.5.1. Must be unset when image already carries a tag or digest."
+  default     = null
 
   validation {
-    condition     = length(trimspace(var.image_tag)) > 0
+    # coalesce skips "", so an empty or blank tag fails here.
+    condition     = var.image_tag == null || length(trimspace(coalesce(var.image_tag, " "))) > 0
     error_message = "image_tag must not be empty."
   }
 }
 
 variable "port" {
   type        = number
-  description = "Port to open on the container and the public IP address."
+  description = "Port to open on the container and its IP address."
   default     = 8080
 }
 
@@ -67,9 +68,25 @@ variable "restart_policy" {
   }
 }
 
+variable "ip_address_type" {
+  type        = string
+  description = "Public gives the container group a public IP address and DNS name, reachable by anyone on the internet. Private places it in subnet_ids, reachable only from that virtual network."
+  default     = "Public"
+  validation {
+    condition     = contains(["Public", "Private"], var.ip_address_type)
+    error_message = "ip_address_type must be Public or Private."
+  }
+}
+
+variable "subnet_ids" {
+  type        = list(string)
+  description = "IDs of the subnets for a Private container group. The subnets must be delegated to Microsoft.ContainerInstance/containerGroups. Ignored when ip_address_type is Public."
+  default     = []
+}
+
 variable "dns_name_label" {
   type        = string
-  description = "The fully qualified domain name for the container group."
+  description = "DNS name label of a Public container group: the first part of <label>.<region>.azurecontainer.io. Ignored when ip_address_type is Private."
   default     = "ironsd"
 }
 
@@ -87,8 +104,8 @@ variable "request_timeout_seconds" {
 
 variable "allowed_origins" {
   type        = string
-  description = "Comma-separated list of allowed origins for the web application."
-  default     = "*" # Allow all origins, but you should restrict this to only the origins you need for security. e.g., "https://myapp.azurewebsites.net,https://myapp2.azurewebsites.net"  
+  description = "Browser origins allowed to call the API (CORS), comma separated, for example https://app.example.com. Empty (default) allows none, which is right for server-to-server use. * or all allows any web page to call the API."
+  default     = ""
 }
 
 variable "api_environment" {
