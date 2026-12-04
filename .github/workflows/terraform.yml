@@ -51,3 +51,4 @@ jobs:
           terraform_wrapper: false
       - run: terraform init -backend=false
       - run: terraform validate
+      - run: terraform test

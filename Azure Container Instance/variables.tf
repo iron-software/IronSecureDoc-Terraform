@@ -24,8 +24,14 @@ variable "container_name" {
 
 variable "image" {
   type        = string
-  description = "Container image to deploy. Should be of the form repoName/imagename:tag for images stored in public Docker Hub, or a fully qualified URI for other registries. Images from private registries require additional registry credentials."
-  default     = "ironsoftwareofficial/ironsecuredoc:latest"
+  description = "Container image to deploy, without a tag: repoName/imagename for images stored in public Docker Hub, or a fully qualified URI for other registries. Images from private registries require additional registry credentials. An image that already carries a tag or digest is used as given and image_tag is ignored."
+  default     = "ironsoftwareofficial/ironsecuredoc"
+}
+
+variable "image_tag" {
+  type        = string
+  description = "The tag of the image to deploy, such as latest or a version number. Appended to image unless image already carries a tag or digest."
+  default     = "latest"
 }
 
 variable "port" {

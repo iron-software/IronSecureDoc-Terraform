@@ -1,3 +1,9 @@
+locals {
+  # A tag (":tag" after the last "/") or a digest ("@sha256:...") in var.image wins, so an
+  # image given with its tag, as v2.0.0 expected, deploys unchanged.
+  image = can(regex(":[^/]*$|@", var.image)) ? var.image : "${var.image}:${var.image_tag}"
+}
+
 resource "azurerm_resource_group" "rg" {
   name     = var.resource_group_name
   location = var.resource_group_location
@@ -14,7 +20,7 @@ resource "azurerm_container_group" "container" {
 
   container {
     name   = var.container_name
-    image  = var.image
+    image  = local.image
     cpu    = var.cpu_cores
     memory = var.memory_in_gb
 

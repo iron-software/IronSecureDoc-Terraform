@@ -15,8 +15,14 @@ Use [Terraform](https://learn.microsoft.com/en-us/azure/terraform) to deploy Iro
 - `resource_group_location`: Location of the resource group. You can find the region from REGIONS.md use the second column to fill in this variable.
 - `container_group_name`:  Name of the container group.
 - `container_name`: Name of the container.
-- `image_tag`: The tag of the image to deploy can be `latest` or any number.
+- `image_tag`: The tag of the image to deploy, `latest` (the default) or a version number. It is appended to `image`. If `image` already carries a tag (`repo/name:tag`) or a digest (`repo/name@sha256:...`), that is used as given and `image_tag` is ignored.
 - Other variables does not required to change.
+
+### API settings in `variables.tf`
+
+- `pdf_max_size_mb`: Maximum size of a PDF file in MB. Default is `30`.
+- `request_timeout_seconds`: Request timeout in seconds. Default is `5`.
+- `allowed_origins`: Comma-separated origins allowed to call the API (CORS), for example `"https://example.com,https://www.example.com"`. Default is `"*"`, which allows any origin; restrict it to the origins you need.
 
 ### Create `secret.tfvars` to contains all sensitive data and fill below variables
 
