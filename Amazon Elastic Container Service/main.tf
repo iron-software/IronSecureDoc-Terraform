@@ -4,7 +4,7 @@ provider "aws" {
 }
 
 resource "aws_iam_role" "ecsTaskExecutionRole" {
-  name               = "${var.cluster_name}-task-exec"
+  name_prefix        = "${var.cluster_name}-exec-"
   assume_role_policy = data.aws_iam_policy_document.assume_role_policy.json
 }
 
@@ -81,24 +81,34 @@ resource "aws_security_group" "load_balancer_security_group" {
       cidr_blocks = var.alb_ingress_cidrs
     }
   }
+}
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+# The load balancer only needs to reach the tasks. A separate rule avoids a
+# cycle between the two security groups.
+resource "aws_vpc_security_group_egress_rule" "load_balancer_to_service" {
+  security_group_id            = aws_security_group.load_balancer_security_group.id
+  referenced_security_group_id = aws_security_group.service_security_group.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.container_port
+  to_port                      = var.container_port
+}
+
+locals {
+  load_balancer_name = coalesce(var.load_balancer_name, "${var.cluster_name}-alb")
+  target_group_name  = coalesce(var.target_group_name, "${var.cluster_name}-tg")
 }
 
 resource "aws_alb" "application_load_balancer" {
-  name               = var.load_balancer_name
-  load_balancer_type = "application"
-  subnets            = aws_subnet.public[*].id
-  security_groups    = [aws_security_group.load_balancer_security_group.id]
+  name                       = local.load_balancer_name
+  internal                   = var.load_balancer_internal
+  load_balancer_type         = "application"
+  subnets                    = aws_subnet.public[*].id
+  security_groups            = [aws_security_group.load_balancer_security_group.id]
+  drop_invalid_header_fields = true
 }
 
 resource "aws_lb_target_group" "target_group" {
-  name        = var.target_group_name
+  name        = local.target_group_name
   port        = 80
   protocol    = "HTTP"
   target_type = "ip"
@@ -219,6 +229,24 @@ resource "aws_ecs_service" "app_service" {
     assign_public_ip = false
     security_groups  = [aws_security_group.service_security_group.id]
   }
+
+  # Stop replacing tasks that never become healthy (for example a wrong
+  # license key) instead of restarting them forever.
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  # The service must not start tasks before the load balancer can route to
+  # the target group, the execution role can read the license key, and the
+  # secret has a value.
+  depends_on = [
+    aws_lb_listener.listener,
+    aws_lb_listener.https,
+    aws_iam_role_policy.license_secret_access,
+    aws_iam_role_policy_attachment.ecsTaskExecutionRole_policy,
+    aws_secretsmanager_secret_version.license,
+  ]
 }
 
 resource "aws_security_group" "service_security_group" {

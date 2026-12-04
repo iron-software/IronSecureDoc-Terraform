@@ -12,8 +12,8 @@ jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: "~> 1.9"
           terraform_wrapper: false
@@ -21,14 +21,18 @@ jobs:
 
   ecs:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The oldest version the template supports (required_version) and the newest 1.x.
+        terraform: ["1.9.8", "~> 1.9"]
     defaults:
       run:
         working-directory: Amazon Elastic Container Service
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
-          terraform_version: "~> 1.9"
+          terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
       - run: terraform init -backend=false
       - run: terraform validate
@@ -40,8 +44,8 @@ jobs:
       run:
         working-directory: Azure Container Instance
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: "~> 1.9"
           terraform_wrapper: false

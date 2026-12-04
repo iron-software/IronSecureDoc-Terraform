@@ -32,6 +32,10 @@ mock_provider "aws" {
   }
 }
 
+variables {
+  alb_ingress_cidrs = ["203.0.113.0/24"]
+}
+
 run "secret_arn_is_injected_via_secrets_not_environment" {
   command = plan
 
@@ -147,7 +151,7 @@ run "neither_license_input_rejected" {
   expect_failures = [var.license_key_secret_arn]
 }
 
-run "execution_role_name_is_derived_from_cluster_name" {
+run "execution_role_name_is_prefixed_with_cluster_name" {
   command = plan
 
   variables {
@@ -156,8 +160,21 @@ run "execution_role_name_is_derived_from_cluster_name" {
   }
 
   assert {
-    condition     = aws_iam_role.ecsTaskExecutionRole.name == "demo-task-exec"
-    error_message = "The execution role name must derive from cluster_name."
+    condition     = aws_iam_role.ecsTaskExecutionRole.name_prefix == "demo-exec-"
+    error_message = "The execution role should use a name prefix derived from cluster_name, so stacks in other regions get distinct role names."
+  }
+}
+
+run "container_gets_no_aws_credentials" {
+  command = plan
+
+  variables {
+    license_key = "test-license-key"
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.app_task.task_role_arn == null
+    error_message = "The task must not have a task role: the container needs no AWS credentials."
   }
 }
 

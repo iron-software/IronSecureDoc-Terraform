@@ -29,7 +29,8 @@ mock_provider "aws" {
 }
 
 variables {
-  license_key = "test-license-key"
+  license_key       = "test-license-key"
+  alb_ingress_cidrs = ["203.0.113.0/24"]
 }
 
 run "tasks_run_in_private_subnets_without_public_ip" {
@@ -152,16 +153,48 @@ run "nat_gateway_per_az" {
   }
 }
 
-run "alb_ingress_cidrs_default_open" {
+run "alb_ingress_cidrs_rejects_the_whole_internet_by_default" {
   command = plan
 
-  assert {
-    condition = anytrue([
-      for r in aws_security_group.load_balancer_security_group.ingress :
-      r.from_port == 80 && r.to_port == 80 && toset(r.cidr_blocks) == toset(["0.0.0.0/0"])
-    ])
-    error_message = "Port 80 should be open to 0.0.0.0/0 by default."
+  variables {
+    alb_ingress_cidrs = ["0.0.0.0/0"]
   }
+
+  expect_failures = [var.alb_ingress_cidrs]
+}
+
+run "alb_ingress_cidrs_allows_the_whole_internet_on_opt_in" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs    = ["0.0.0.0/0"]
+    allow_public_ingress = true
+  }
+
+  assert {
+    condition     = toset(one(aws_security_group.load_balancer_security_group.ingress).cidr_blocks) == toset(["0.0.0.0/0"])
+    error_message = "With allow_public_ingress, 0.0.0.0/0 should be applied to port 80."
+  }
+}
+
+run "alb_ingress_cidrs_must_not_be_empty" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs = []
+  }
+
+  expect_failures = [var.alb_ingress_cidrs]
+}
+
+run "alb_ingress_cidrs_rejects_ipv6" {
+  command = plan
+
+  variables {
+    alb_ingress_cidrs = ["2001:db8::/32"]
+  }
+
+  expect_failures = [var.alb_ingress_cidrs]
 }
 
 run "alb_ingress_cidrs_applied_to_port_80" {
@@ -291,4 +324,138 @@ run "az_count_larger_than_available_zones_is_rejected" {
   }
 
   expect_failures = [data.aws_availability_zones.available]
+}
+
+run "vpc_cidr_rejects_ipv6" {
+  command = plan
+
+  variables {
+    vpc_cidr = "2001:db8::/16"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "vpc_cidr_rejects_host_bits" {
+  command = plan
+
+  variables {
+    vpc_cidr = "10.0.0.5/16"
+  }
+
+  expect_failures = [var.vpc_cidr]
+}
+
+run "load_balancer_hardening_defaults" {
+  command = plan
+
+  assert {
+    condition     = aws_alb.application_load_balancer.drop_invalid_header_fields == true
+    error_message = "The load balancer should drop invalid header fields."
+  }
+
+  assert {
+    condition     = aws_alb.application_load_balancer.internal == false
+    error_message = "The load balancer should be internet-facing unless load_balancer_internal is set."
+  }
+}
+
+run "load_balancer_can_be_internal" {
+  command = plan
+
+  variables {
+    load_balancer_internal = true
+  }
+
+  assert {
+    condition     = aws_alb.application_load_balancer.internal == true
+    error_message = "load_balancer_internal should make the load balancer internal."
+  }
+}
+
+run "load_balancer_egress_only_reaches_the_service" {
+  # Compares generated ids, which are only known after apply. Runs against the
+  # mocked provider, so nothing is created in AWS.
+  command = apply
+
+  assert {
+    condition = (
+      aws_vpc_security_group_egress_rule.load_balancer_to_service.security_group_id == aws_security_group.load_balancer_security_group.id &&
+      aws_vpc_security_group_egress_rule.load_balancer_to_service.referenced_security_group_id == aws_security_group.service_security_group.id &&
+      aws_vpc_security_group_egress_rule.load_balancer_to_service.from_port == 8080 &&
+      aws_vpc_security_group_egress_rule.load_balancer_to_service.to_port == 8080 &&
+      aws_vpc_security_group_egress_rule.load_balancer_to_service.ip_protocol == "tcp"
+    )
+    error_message = "Load balancer egress should be limited to container_port on the service security group."
+  }
+}
+
+run "names_derive_from_cluster_name" {
+  command = plan
+
+  variables {
+    cluster_name = "demo"
+  }
+
+  assert {
+    condition     = aws_alb.application_load_balancer.name == "demo-alb" && aws_lb_target_group.target_group.name == "demo-tg"
+    error_message = "Load balancer and target group names should derive from cluster_name."
+  }
+}
+
+run "explicit_names_override_the_derived_ones" {
+  command = plan
+
+  variables {
+    load_balancer_name = "custom-lb"
+    target_group_name  = "custom-tg"
+  }
+
+  assert {
+    condition     = aws_alb.application_load_balancer.name == "custom-lb" && aws_lb_target_group.target_group.name == "custom-tg"
+    error_message = "Explicit names should be used as given."
+  }
+}
+
+run "cluster_name_too_long_for_load_balancer_name" {
+  command = plan
+
+  variables {
+    cluster_name = "a-cluster-name-of-29-chars-xx"
+  }
+
+  expect_failures = [var.cluster_name]
+}
+
+run "cluster_name_rejects_underscores" {
+  command = plan
+
+  variables {
+    cluster_name = "my_cluster"
+  }
+
+  expect_failures = [var.cluster_name]
+}
+
+run "service_stops_failing_deployments" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.app_service.deployment_circuit_breaker[0].enable && aws_ecs_service.app_service.deployment_circuit_breaker[0].rollback
+    error_message = "The service should have a deployment circuit breaker with rollback."
+  }
+}
+
+run "secure_container_defaults" {
+  command = plan
+
+  assert {
+    condition     = !endswith(var.image, ":latest") && length(regexall(":", var.image)) > 0
+    error_message = "The default image should be pinned to a version tag."
+  }
+
+  assert {
+    condition     = var.container_allowed_origins == ""
+    error_message = "CORS should allow no browser origins by default."
+  }
 }

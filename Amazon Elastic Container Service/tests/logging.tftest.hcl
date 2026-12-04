@@ -15,6 +15,7 @@ mock_provider "aws" {
 # A supplied secret ARN keeps the container definition known at plan time.
 variables {
   license_key_secret_arn = "arn:aws:secretsmanager:us-east-1:111111111111:secret:supplied-AbCdEf"
+  alb_ingress_cidrs      = ["203.0.113.0/24"]
 }
 
 run "container_logs_go_to_a_cloudwatch_log_group" {

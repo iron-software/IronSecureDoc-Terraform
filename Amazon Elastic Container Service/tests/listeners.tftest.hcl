@@ -13,7 +13,8 @@ mock_provider "aws" {
 }
 
 variables {
-  license_key = "test-license-key"
+  license_key       = "test-license-key"
+  alb_ingress_cidrs = ["203.0.113.0/24"]
 }
 
 run "single_http_listener_forwards_to_target_group" {

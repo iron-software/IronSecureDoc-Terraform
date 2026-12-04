@@ -4,22 +4,25 @@ variable "aws_region" {
 }
 
 variable "load_balancer_name" {
-  description = "Name of the load balancer"
-  default     = "load-balancer-dev"
+  description = "Name of the load balancer. Defaults to \"<cluster_name>-alb\""
+  type        = string
+  default     = null
 }
 
 variable "target_group_name" {
-  description = "Name of the target group"
-  default     = "target-group-dev"
+  description = "Name of the target group. Defaults to \"<cluster_name>-tg\""
+  type        = string
+  default     = null
 }
 
 variable "cluster_name" {
-  description = "Name of the ECS cluster. Also prefixes the task execution role name, so it must be at most 54 characters"
+  description = "Name of the ECS cluster. Also names the load balancer, target group, task execution role, log group and license secret, so use a different value for each stack in the same account. Letters, digits and hyphens, at most 28 characters"
+  type        = string
   default     = "app-cluster"
 
   validation {
-    condition     = length(var.cluster_name) <= 54
-    error_message = "cluster_name must be at most 54 characters: the task execution role is named \"<cluster_name>-task-exec\" and IAM role names are limited to 64."
+    condition     = length(var.cluster_name) <= 28 && can(regex("^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$", var.cluster_name))
+    error_message = "cluster_name must be 1 to 28 letters, digits or hyphens, and must not start or end with a hyphen: it also names the load balancer (\"<cluster_name>-alb\"), whose name is limited to 32 characters."
   }
 }
 
@@ -29,8 +32,8 @@ variable "task_family" {
 }
 
 variable "image" {
-  description = "Docker image"
-  default     = "ironsoftwareofficial/ironsecuredoc"
+  description = "Docker image, pinned to a version tag (or a digest, image@sha256:...). Avoid :latest so deployments are reproducible"
+  default     = "ironsoftwareofficial/ironsecuredoc:2026.5.1"
 }
 
 variable "container_port" {
@@ -59,8 +62,8 @@ variable "container_request_timeout_seconds" {
 }
 
 variable "container_allowed_origins" {
-  description = "Allowed origins for the container. Use comma separated values, or `all` for all origins"
-  default     = "all"
+  description = "Browser origins allowed to call the API (CORS), comma separated, for example https://app.example.com. Empty (default) allows none, which is right for server-to-server use. `all` allows any web page to call the API"
+  default     = ""
 }
 
 variable "container_environment" {
@@ -113,8 +116,8 @@ variable "vpc_cidr" {
   default     = "10.0.0.0/16"
 
   validation {
-    condition     = can(cidrhost(var.vpc_cidr, 0)) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 19, false)
-    error_message = "vpc_cidr must be a valid IPv4 CIDR block with a prefix length between /16 and /19 (for example 10.0.0.0/16). Subnets are 8 bits smaller than the VPC, and a load balancer subnet must be at least /27."
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/[0-9]+$", var.vpc_cidr)) && try(cidrsubnet(var.vpc_cidr, 0, 0) == var.vpc_cidr, false) && try(tonumber(split("/", var.vpc_cidr)[1]) >= 16 && tonumber(split("/", var.vpc_cidr)[1]) <= 19, false)
+    error_message = "vpc_cidr must be an IPv4 network address with a prefix length between /16 and /19 (for example 10.0.0.0/16, not 10.0.0.5/16). Subnets are 8 bits smaller than the VPC, and a load balancer subnet must be at least /27."
   }
 }
 
@@ -136,9 +139,30 @@ variable "one_nat_gateway_per_az" {
 }
 
 variable "alb_ingress_cidrs" {
-  description = "CIDR ranges allowed to reach the load balancer on port 80 (and 443 when certificate_arn is set). Defaults to the whole internet; restrict it to keep the API internal or allow-listed"
+  description = "Required. IPv4 CIDR ranges allowed to reach the load balancer on port 80 (and 443 when certificate_arn is set), for example your office or VPN range. The API has no authentication of its own, so keep this list as small as possible. 0.0.0.0/0 is refused unless allow_public_ingress is true"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = length(var.alb_ingress_cidrs) > 0 && alltrue([for c in var.alb_ingress_cidrs : can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/[0-9]+$", c)) && can(cidrhost(c, 0))])
+    error_message = "alb_ingress_cidrs must list at least one IPv4 CIDR range, for example [\"203.0.113.0/24\"]."
+  }
+
+  validation {
+    condition     = var.allow_public_ingress || !anytrue([for c in var.alb_ingress_cidrs : endswith(c, "/0")])
+    error_message = "alb_ingress_cidrs opens the API to the whole internet. The API has no authentication of its own, so restrict it to your own ranges, or set allow_public_ingress = true to accept that."
+  }
+}
+
+variable "allow_public_ingress" {
+  description = "Set to true to allow 0.0.0.0/0 in alb_ingress_cidrs, which lets anyone on the internet call the API. Only do this behind your own authentication layer (for example AWS WAF or an API gateway) or for a short-lived test"
+  type        = bool
+  default     = false
+}
+
+variable "load_balancer_internal" {
+  description = "When true, the load balancer gets private IPs only and can be reached only from inside the VPC or networks connected to it (peering, VPN, Direct Connect)"
+  type        = bool
+  default     = false
 }
 
 variable "certificate_arn" {

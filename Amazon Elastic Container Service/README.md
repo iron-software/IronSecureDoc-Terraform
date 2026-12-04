@@ -20,7 +20,7 @@ On **Specify user details** step, enter following values for **User name**.
 
 ![Specify user details](terraform-02.png)
 
-On **Set permissions** step, attach policies directly to user including **AmazonECS_FullAccess**, **ElasticLoadBalancingFullAccess**, **AmazonEC2FullAccess**, and **IAMFullAccess**.
+On **Set permissions** step, attach policies directly to user including **AmazonECS_FullAccess**, **ElasticLoadBalancingFullAccess**, **AmazonEC2FullAccess**, **IAMFullAccess**, **CloudWatchLogsFullAccess** (the template creates a log group with a retention period) and, if you let the template create the license secret (option B below), **SecretsManagerReadWrite**.
 
 ![Attach policies to user](terraform-03.png)
 
@@ -49,10 +49,13 @@ Before applying your Terraform configuration, it's essential to set up your vari
 
 First, review and modify the Terraform variables defined in your `variables.tf` file. These variables can include configurations such as the **AWS region**, **ECS cluster name**, and any other parameters relevant to your infrastructure.
 
-- `aws_region`: The AWS region where your resources will be deployed. Default is `us-east-1`. Change as needed to match your deployment target.
+- `alb_ingress_cidrs` (**required**): the IPv4 ranges allowed to call the API, for example your office or VPN range: `alb_ingress_cidrs = ["203.0.113.0/24"]`. See [Access control](#access-control).
+- `aws_region`: The AWS region where your resources will be deployed. Default is `ap-southeast-1`. Change as needed to match your deployment target. The examples below use `us-east-1` ARNs; use your own region in them.
+- `cluster_name`: Default `app-cluster`. It also names the load balancer, target group, log group, license secret and task execution role, so give each stack in the same account its own value (at most 28 letters, digits or hyphens).
+- `image`: Default is a pinned release, `ironsoftwareofficial/ironsecuredoc:2026.5.1`. Set a newer version tag (or a digest, `image@sha256:...`) to upgrade; avoid `:latest` so every task runs the same build.
 - `container_cpu`: The amount of CPU units to allocate for each container. For example, `256` for 0.25 vCPU.
 - `container_memory`: The amount of memory (in MiB) to allocate for each container. For example, `512` for 512MiB.
-- `container_allowed_origins`: A list of origins allowed to access the resources, for CORS configuration. For example, `["https://example.com"]`.
+- `container_allowed_origins`: Browser origins allowed to call the API (CORS), as a comma-separated string, for example `"https://app.example.com"`. Default is empty, which allows no browser origins and suits server-to-server use. `all` lets any web page call the API from a visitor's browser.
 - `certificate_arn`: Optional ACM certificate ARN that turns on HTTPS (see [HTTPS](#https)). Default is empty (HTTP only, unencrypted).
 - `service_desired_count`: The desired number of instances of your application to run. For example, `3` for high availability.
 
@@ -82,7 +85,7 @@ license_key = "YOUR_LICENSE_KEY"
 
 > **Warning:** with `license_key`, the key is stored in plain text in the Terraform state (as the secret version's value). Protect your state accordingly, and use `license_key_secret_arn` for production.
 
-The task execution role is named `<cluster_name>-task-exec` and is allowed to read only the license key secret (plus the standard ECS execution permissions).
+The task execution role's name starts with `<cluster_name>-exec-` (AWS adds a unique suffix) and it is allowed to read only the license key secret (plus the standard ECS execution permissions).
 
 ## Network layout
 
@@ -92,7 +95,7 @@ The template creates its own dedicated VPC and does not use or modify your defau
 - **Public subnets** (one per availability zone): hold the load balancer and the NAT gateway(s) only.
 - **Private subnets** (one per availability zone): hold the ECS tasks only. Tasks get no public IP (`assign_public_ip = false`) and cannot be reached from the internet directly.
 - **NAT gateway** for outbound traffic from the tasks (image pulls, CloudWatch Logs, licensing and analytics calls).
-- **Security groups**: the load balancer accepts port 80 from `alb_ingress_cidrs`; the service accepts only `container_port` (TCP) and only from the load balancer security group.
+- **Security groups**: the load balancer accepts port 80 (and 443 when `certificate_arn` is set) from `alb_ingress_cidrs`, and can send traffic only to the service on `container_port`. The service accepts only `container_port` (TCP) and only from the load balancer security group.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -100,7 +103,16 @@ The template creates its own dedicated VPC and does not use or modify your defau
 | `az_count` | `2` | Number of availability zones. Must be at least 2 (a load balancer needs two zones) and no more than the region has available. Zones are looked up from the region, not hard-coded. |
 | `log_retention_days` | `30` | Days to keep container logs in the CloudWatch Logs group `/ecs/<cluster_name>/<task_family>`. |
 | `one_nat_gateway_per_az` | `false` | `false` creates a single NAT gateway; `true` creates one per availability zone for resilience. |
-| `alb_ingress_cidrs` | `["0.0.0.0/0"]` | CIDR ranges allowed to reach the load balancer on port 80. |
+| `alb_ingress_cidrs` | none (required) | IPv4 ranges allowed to reach the load balancer on port 80, and 443 when HTTPS is on. `0.0.0.0/0` is refused unless `allow_public_ingress = true`. |
+| `allow_public_ingress` | `false` | Allows `0.0.0.0/0` in `alb_ingress_cidrs`. See [Access control](#access-control). |
+| `load_balancer_internal` | `false` | `true` gives the load balancer private IPs only, reachable from the VPC and networks connected to it (peering, VPN, Direct Connect). |
+
+### Access control
+
+IronSecureDoc has no authentication of its own: anyone who can reach the load balancer can call the API and use your license. The template therefore requires `alb_ingress_cidrs` and refuses `0.0.0.0/0` by default.
+
+- Prefer a small allow-list (your servers' egress IPs, office or VPN ranges), or `load_balancer_internal = true` when the callers are inside your AWS network.
+- Set `allow_public_ingress = true` only when you put your own authentication in front of the API (for example AWS WAF rules or an API gateway), or for a short-lived test.
 
 ### NAT gateway cost
 
@@ -112,8 +124,8 @@ Earlier versions deployed into the default VPC with public IPs. Do not apply thi
 
 Upgrade instead with a clean redeploy during a maintenance window:
 
-1. With your `v1.0.0` checkout, run `terraform destroy`.
-2. Check out this version, set the new license input (`license_key_secret_arn` is recommended), and run `terraform apply` with an empty state.
+1. With your `v1.0.0` checkout, run `terraform destroy`. **If you ever imported an existing `ecsTaskExecutionRole`** (as the `v1.0.0` README troubleshooting section suggested), first run `terraform state rm aws_iam_role.ecsTaskExecutionRole aws_iam_role_policy_attachment.ecsTaskExecutionRole_policy`, so the destroy does not delete that shared role and break other ECS workloads in the account.
+2. Check out this version, set the new license input (`license_key_secret_arn` is recommended) and `alb_ingress_cidrs`, and run `terraform apply` with an empty state.
 3. Update clients to the new `app_url`. The load balancer's DNS name changes.
 
 To keep the old behaviour, pin tag `v1.0.0`.
@@ -128,7 +140,7 @@ To enable HTTPS, set one variable:
 certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 ```
 
-- The certificate must be an AWS Certificate Manager (ACM) certificate already issued (status `Issued`) in the **same region** as the deployment. The template does not create certificates or DNS records; point your own DNS name at the `app_url` load balancer host.
+- The certificate must be an AWS Certificate Manager (ACM) certificate already issued (status `Issued`) in the **same region** as the deployment (`aws_region`; the example ARN above is in `us-east-1`). The template does not create certificates or DNS records; point your own DNS name at the `app_url` load balancer host.
 - An HTTPS listener on port 443 forwards to the service using the `ELBSecurityPolicy-TLS13-1-2-2021-06` policy (TLS 1.3 with TLS 1.2 fallback).
 - The port 80 listener becomes a permanent (HTTP 301) redirect to HTTPS.
 - The load balancer security group also opens port 443 to `alb_ingress_cidrs`.
@@ -176,28 +188,14 @@ terraform apply main.tfplan
     curl <app_url>/v1/document-services/ping
     ```
 
-    or use FQDN
-
-    ```bash
-    curl <app_url>/v1/document-services/ping
-    ```
+    With HTTPS, call your own domain name instead of the load balancer host, for example `curl https://securedoc.example.com/v1/document-services/ping`.
 
 ## Troubleshooting
 
-### Issue: Role with name ecsTaskExecutionRole already exists
+### Issue: A load balancer or target group with the same name already exists
 
-If you encounter the error indicating that the IAM Role `ecsTaskExecutionRole` already exists, it means Terraform is attempting to create a role that is already present in your AWS account. This can happen if the role was created outside of Terraform or in a previous Terraform run that is not currently reflected in your state file.
+The load balancer and target group are named `<cluster_name>-alb` and `<cluster_name>-tg`, and these names must be unique per region in your account. Set a different `cluster_name` for each stack, or set `load_balancer_name` and `target_group_name` explicitly.
 
-To resolve this issue, you have two options:
+### Issue: Tasks keep stopping and the deployment fails
 
-1. **Import the Existing Role into Terraform**: If you want to manage the existing role with Terraform, you can import it into your Terraform state. This tells Terraform to manage the existing role. Run the following command:
-
-    ```bash
-    terraform import -var-file="secret.tfvars" aws_iam_role.ecsTaskExecutionRole ecsTaskExecutionRole
-    ```
-
-    Replace `ecsTaskExecutionRole` with the actual name of the IAM role if it is different. After importing, Terraform will manage the existing role as part of your Terraform configuration.
-
-2. **Use a Different Role Name**: If the role is not needed or you prefer to create a new role, modify your Terraform configuration to use a different role name. Ensure that the new role name is updated wherever it is referenced in your Terraform configuration.
-
-After resolving the issue by either importing the role or using a different name, run `terraform apply` again to proceed with your infrastructure provisioning.
+The service has a deployment circuit breaker, so ECS stops a deployment whose tasks never become healthy instead of restarting them forever. Check the container logs in the CloudWatch Logs group `/ecs/<cluster_name>/<task_family>` and the stopped task's reason in the ECS console. A wrong license key, or a `license_key_secret_arn` the task execution role cannot read (for example a secret encrypted with a KMS key that is not set in `license_key_kms_key_arn`), are the usual causes.

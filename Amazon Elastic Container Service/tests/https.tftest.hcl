@@ -32,7 +32,8 @@ mock_provider "aws" {
 }
 
 variables {
-  license_key = "test-license-key"
+  license_key       = "test-license-key"
+  alb_ingress_cidrs = ["203.0.113.0/24"]
 }
 
 run "https_enabled_adds_tls_listener_and_redirect" {
